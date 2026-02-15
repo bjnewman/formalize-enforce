@@ -2,13 +2,32 @@
 
 Write Quint specs that enforce agent behavior invariants at runtime. This plugin mechanically checks preconditions before tool calls and blocks violations — no prompt compliance required.
 
-## How It Works
+## Lifecycle
 
-1. You write a Quint spec defining state variables, actions with preconditions, and invariants
-2. A mapping file routes Claude Code hook events (tool calls) to Quint actions
-3. On every tool call, the Quint evaluator checks whether the action's precondition holds
-4. If the precondition fails, the tool call is blocked (exit code 2)
-5. If it passes, the action is applied and state is persisted for the next check
+```mermaid
+stateDiagram-v2
+    [*] --> Init: SessionStart
+    Init --> Ready: spec parsed ∧ state persisted
+    Ready --> Check: PreToolUse (mapped tool)
+    Ready --> Ready: PreToolUse (unmapped tool)
+    Check --> Ready: precondition holds
+    Check --> Blocked: precondition fails
+    Blocked --> Ready: exit 2
+    Ready --> Apply: PostToolUse (mapped tool)
+    Apply --> Ready: state persisted
+    Ready --> [*]: SessionEnd
+```
+
+## Spec Constraints
+
+### ALWAYS
+- `G(∃ init ∈ module.actions)` — every spec must define an `init` action
+- `G(parameterized(action) → return_type = bool)` — parameterized actions need `: bool`
+- `G(∀ v ∈ vars, ∀ a ∈ actions, v' ∈ assignments(a))` — frame: assign all vars in every action
+- `G(guard ∈ action.body → position(guard) = first)` — precondition guards come first in `all { ... }`
+
+### NEVER
+- Omit a state variable assignment in an action — Quint will error on missing frame conditions
 
 ## Writing a Spec
 
@@ -46,8 +65,6 @@ When the guard evaluates to `false`, the action's precondition fails and the too
 
 ### Init
 
-Every spec needs an `init` action that sets the initial state:
-
 ```quint
 action init = all {
   files_read' = Set(),
@@ -63,11 +80,18 @@ Invariants are checked at design time with `quint run`:
 val read_before_edit = files_edited.forall(f => f.in(files_read))
 ```
 
-Run `quint run my_rules.qnt --invariant=read_before_edit` to verify your spec before deploying.
+```
+{spec_written} verify {no_violations}
+  ORDERING: quint run spec.qnt --invariant=inv_name → deploy
+```
 
-## Writing a Mapping
+## Mapping
 
-The mapping file (`mapping.json`) routes hook events to Quint actions:
+### Resolution Order
+
+`G(resolve(mapping) = first_match([project/.claude/enforce-mapping.json, plugin/specs/mapping.json]))` — project mapping takes precedence
+
+### Structure
 
 ```json
 {
@@ -92,9 +116,12 @@ The mapping file (`mapping.json`) routes hook events to Quint actions:
 
 ### Arg Resolution
 
-- `tool_input.<field>` — extracts a field from the tool's input JSON
-- `"true"` / `"false"` — boolean literals
-- `exit_code_zero` — true if the tool exited successfully (for PostToolUse)
+```
+ArgValue : {v | v ∈ {"true","false"} → bool
+              ∨ v = "exit_code_zero" → tool_exit_success
+              ∨ v.startsWith("tool_input.") → tool_input[v.field]
+              ∨ otherwise → literal(v)}
+```
 
 ### Bash Pattern Matching
 
@@ -117,12 +144,10 @@ For the Bash tool, use regex patterns to match specific commands:
    - `.claude/my_rules.qnt`
    - `.claude/enforce-mapping.json`
 
-2. The plugin checks for `.claude/enforce-mapping.json` first, then falls back to the default spec.
-
-## Default Spec
+## Default Invariants
 
 The built-in spec (`specs/agent_rules.qnt`) enforces:
 
-- **Read before edit**: `G(edit(f) -> f in files_read)`
-- **Green before commit**: `G(commit -> tests_pass /\ ~tests_stale)`
-- **Bun only**: `G(pkg_cmd -> is_bun)`
+- `G(edit(f) → f ∈ files_read)` — read before edit
+- `G(commit → tests_pass ∧ ¬tests_stale)` — green before commit
+- `G(pkg_cmd → is_bun)` — bun only
