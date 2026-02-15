@@ -1,0 +1,22 @@
+{
+  "hooks": [
+    {
+      "type": "SessionStart",
+      "command": "bun run ${CLAUDE_PLUGIN_ROOT}/scripts/enforce.ts"
+    },
+    {
+      "type": "PreToolUse",
+      "matcher": "Read|Edit|Write|Bash",
+      "command": "bun run ${CLAUDE_PLUGIN_ROOT}/scripts/enforce.ts"
+    },
+    {
+      "type": "PostToolUse",
+      "matcher": "Read|Edit|Write|Bash",
+      "command": "bun run ${CLAUDE_PLUGIN_ROOT}/scripts/enforce.ts"
+    },
+    {
+      "type": "SessionEnd",
+      "command": "bun run ${CLAUDE_PLUGIN_ROOT}/scripts/enforce.ts"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "spec": "./agent_rules.qnt",
+  "module": "agent_rules",
+  "mappings": {
+    "PreToolUse": {
+      "Read": {
+        "action": "read_file",
+        "args": { "path": "tool_input.file_path" }
+      },
+      "Edit": {
+        "action": "edit_file",
+        "args": { "path": "tool_input.file_path" }
+      },
+      "Write": {
+        "action": "write_file",
+        "args": { "path": "tool_input.file_path" }
+      },
+      "Bash": {
+        "patterns": [
+          {
+            "match": "^git\\s+commit",
+            "action": "commit",
+            "args": {}
+          },
+          {
+            "match": "^bun\\s",
+            "action": "pkg_command",
+            "args": { "is_bun": "true" }
+          },
+          {
+            "match": "^(npm|yarn|pnpm)\\s",
+            "action": "pkg_command",
+            "args": { "is_bun": "false" }
+          }
+        ]
+      }
+    },
+    "PostToolUse": {
+      "Read": {
+        "action": "read_file",
+        "args": { "path": "tool_input.file_path" }
+      },
+      "Bash": {
+        "patterns": [
+          {
+            "match": "(bun test|bun run test|jest|vitest|pytest)",
+            "action": "tests_completed",
+            "args": { "passed": "exit_code_zero" }
+          }
+        ]
+      }
+    }
+  }
+}

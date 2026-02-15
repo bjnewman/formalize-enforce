@@ -1,0 +1,6 @@
+{
+  "name": "formalize-enforce",
+  "version": "0.1.0",
+  "description": "Mechanically enforce formal invariants from Quint specs via Claude Code hooks",
+  "author": "bjnewman"
+}
